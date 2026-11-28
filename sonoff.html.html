@@ -15,15 +15,15 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=65">
   <script src="account-auth.js?v=102"></script>
   <link rel="stylesheet" href="ha-settings.css?v=104">
-  <script defer src="ha-settings.js?v=104"></script>
+  <script defer src="ha-settings.js?v=105"></script>
   <script src="request-backoff.js?v=94"></script>
   <script src="command-feedback.js?v=97"></script>
   <link rel="stylesheet" href="account-auth.css?v=91">
   <script src="text-size.js?v=64"></script>
-  <script src="scene-pages.js?v=46"></script>
+  <script src="scene-pages.js?v=105"></script>
   <script src="room-map.js?v=48"></script>
   <link rel="stylesheet" href="room-map.css?v=48">
-  <link rel="stylesheet" href="app.css?v=91">
+  <link rel="stylesheet" href="app.css?v=105">
   <script src="menu-bar.js?v=61"></script>
   <link rel="stylesheet" href="menu-bar.css?v=65">
   <script src="push-settings.js?v=81"></script>
@@ -214,7 +214,8 @@
 </main>
 <noscript><p>Attiva JavaScript nel browser per usare la plancia.</p></noscript>
 <dialog id="roomEditorDialog" class="control-dialog" aria-labelledby="roomEditorTitle"><form id="roomEditorForm"><div class="editor-heading"><h2 id="roomEditorTitle">Nuova stanza</h2><button type="button" class="icon-button" onclick="document.getElementById('roomEditorDialog').close()" aria-label="Chiudi stanza">×</button></div><label for="roomName">Nome della stanza</label><input id="roomName" required maxlength="80" placeholder="Es. Campetto, Salone, Esterno" autocomplete="off"><p class="page-note">Seleziona gli elementi da raccogliere. La stanza non li aziona insieme.</p><div id="roomChoices" class="room-choices"></div><p id="roomEditorError" class="msg error" role="alert"></p><div class="editor-footer"><button type="button" class="secondary-button" onclick="document.getElementById('roomEditorDialog').close()">Annulla</button><button id="roomSaveBtn" class="primary-button" type="submit">Salva stanza</button></div></form></dialog>
-<dialog id="channelDialog" class="control-dialog" aria-labelledby="channelDialogTitle"><div class="editor-heading"><h2 id="channelDialogTitle">Scegli canali</h2><button type="button" class="icon-button" onclick="document.getElementById('channelDialog').close()" aria-label="Chiudi canali">×</button></div><p class="page-note">Il tocco sul dispositivo usa tutti i canali. Qui puoi selezionare soltanto quelli che vuoi comandare.</p><div id="channelChoices" class="channel-choices"></div><p id="channelError" class="msg error" role="alert"></p><div class="editor-footer"><button type="button" data-device-command class="secondary-button" onclick="applyChannelSelection(false)">Spegni selezionati</button><button type="button" data-device-command class="primary-button" onclick="applyChannelSelection(true)">Accendi selezionati</button></div></dialog>
+<dialog id="deviceRemoveDialog" class="control-dialog" aria-labelledby="deviceRemoveTitle"><div class="editor-heading"><h2 id="deviceRemoveTitle">Eliminare il dispositivo?</h2><button type="button" class="icon-button" onclick="document.getElementById('deviceRemoveDialog').close()" aria-label="Annulla eliminazione">×</button></div><p><strong id="deviceRemoveName"></strong></p><p class="page-note">Verrà rimosso da questa plancia PACE su tutti i tuoi dispositivi. Resterà associato a Home Assistant ed eWeLink. Se è usato da programmi, scenari o stanze, ti indicheremo cosa sistemare prima.</p><p id="deviceRemoveError" class="msg error" role="alert"></p><div class="editor-footer"><button type="button" onclick="document.getElementById('deviceRemoveDialog').close()">Annulla</button><button id="deviceRemoveConfirm" type="button" class="btn-ghost-danger" onclick="confirmDeviceRemoval()">Sì, elimina da PACE</button></div></dialog>
+<dialog id="channelDialog" class="control-dialog" aria-labelledby="channelDialogTitle"><div class="editor-heading"><h2 id="channelDialogTitle">Scegli canali</h2><button type="button" class="icon-button" onclick="document.getElementById('channelDialog').close()" aria-label="Chiudi canali">×</button></div><p id="channelHelp" class="page-note">Seleziona i canali oppure gestisci il dispositivo.</p><div id="channelChoices" class="channel-choices"></div><button id="removeDeviceButton" type="button" class="btn-ghost-danger device-remove-button" onclick="askDeviceRemoval()">Elimina dispositivo</button><p id="channelError" class="msg error" role="alert"></p><div class="editor-footer"><button type="button" data-device-command class="secondary-button" onclick="applyChannelSelection(false)">Spegni selezionati</button><button type="button" data-device-command class="primary-button" onclick="applyChannelSelection(true)">Accendi selezionati</button></div></dialog>
 <script>
 
     const BACKEND_URL = "https://sonoff-backend-k8sh.onrender.com";
@@ -252,9 +253,9 @@
     const sceneProgressDone = new Map();
     const deviceProgressDone = new Map();
     const localSceneProgress = new Map();
-    function commandProgress(percent, label = 'Avanzamento comando') {
-        const value = Math.max(0, Math.min(100, Math.floor(Number(percent) || 0)));
-        return `<span class="command-progress" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${value}" style="--command-progress:${value}%"><strong>${value}%</strong><span class="command-progress-track" aria-hidden="true"><i></i></span></span>`;
+    function commandProgress(percent, label = 'Comando in esecuzione') {
+        const done = Number(percent) >= 100;
+        return done ? '<span class="command-feedback command-complete" role="status" aria-label="Comando completato">✓</span>' : `<span class="command-feedback command-wait" role="progressbar" aria-label="${escapeHtml(label)}"><span aria-hidden="true"></span></span>`;
     }
     let devicesLoading = false;
     let devicesReadSerial = 0;
@@ -379,6 +380,7 @@
             if (el.dataset.sceneId && runningScene(el.dataset.sceneId)) el.disabled = true;
             el.classList.toggle('command-wait-lock',el.disabled&&Boolean(commandBusy||activeCloudExecution()||devicesLoading)&&Boolean(currentDevices.length)&&el.dataset.offline!=="true"&&!authRequired&&navigator.onLine!==false);
         });
+        document.querySelectorAll('[data-device-surface]').forEach(el=>{el.disabled=false;el.setAttribute('aria-disabled',String(Boolean(window.AppAccounts?.state.readOnly)||commandBusy||Boolean(activeCloudExecution())||devicesLoading||!devicesFresh||el.dataset.offline==='true'));});
         reloadBtn.disabled = commandBusy || devicesLoading;
     }
 
@@ -483,7 +485,7 @@
         cloudScenes = null;
         cloudRooms = []; selectedRoomId = null;
         document.getElementById('roomEditorDialog').close?.();
-        document.getElementById('channelDialog').close?.();
+        document.getElementById('channelDialog').close?.();document.getElementById('deviceRemoveDialog').close?.();pendingDeviceRemoval=null;
         sceneWorkspace = null;
         cloudExecutions = {};
         sceneConfirmations.clear();
@@ -1180,7 +1182,7 @@
         const lastResult = !running && run?.status === "succeeded" && pulse ? "Ultimo impulso inviato" : !running && run?.status === "failed" ? "Comando non completato · verifica l’esito" : run?.status === "succeeded" ? run.protectionMessage || "" : "";
         tile.className = "scenario-unit";
         tile.dataset.boardKey = 'scene:' + scene.id;
-        tile.innerHTML = `<button type="button" class="scenario-pad scene-run state-${status}" data-scene-id="${escapeHtml(scene.id)}" data-offline="${unavailable}" ${unavailable ? 'disabled' : ''} aria-busy="${running}" aria-label="${escapeHtml((running ? "In esecuzione: " : "Esegui scenario: ") + scene.name + ". " + label + (running ? " " + percent + "%" : ""))}" onclick="runUserScene(${jsArg(scene.id)})"><span class="pad-top"><span class="pad-icon">${icon(pulse ? "gate" : turnsOff ? "moon" : "sun")}</span>${progress}</span><span class="pad-name">${escapeHtml(scene.name)}</span><span class="pad-type">${pulse ? "COMANDO A IMPULSO" : turnsOff ? "SPEGNIMENTO" : "SCENARIO"} · ${scene.actions.length} ${scene.actions.length === 1 ? "AZIONE" : "AZIONI"}</span><span class="pad-state">${label}</span>${detail ? `<span class="pad-result">${detail}</span>` : ""}${lastResult ? `<span class="pad-result">${escapeHtml(lastResult)}</span>` : ""}</button>${manage ? `<div class="pad-management"><button onclick="startSceneEdit(${jsArg(scene.id)})">Modifica</button><button class="btn-ghost-danger" onclick="deleteScene(${jsArg(scene.id)})">Elimina</button></div>` : ""}`;
+        tile.innerHTML = `<button type="button" class="scenario-pad scene-run state-${status}" data-scene-id="${escapeHtml(scene.id)}" data-offline="${unavailable}" ${unavailable ? 'disabled' : ''} aria-busy="${running}" aria-label="${escapeHtml((running ? "In esecuzione: " : "Esegui scenario: ") + scene.name + ". " + label)}" onclick="runUserScene(${jsArg(scene.id)})"><span class="pad-top"><span class="pad-icon">${icon(pulse ? "gate" : turnsOff ? "moon" : "sun")}</span>${progress}</span><span class="pad-name">${escapeHtml(scene.name)}</span><span class="pad-type">${pulse ? "COMANDO A IMPULSO" : turnsOff ? "SPEGNIMENTO" : "SCENARIO"} · ${scene.actions.length} ${scene.actions.length === 1 ? "AZIONE" : "AZIONI"}</span><span class="pad-state">${label}</span>${detail ? `<span class="pad-result">${detail}</span>` : ""}${lastResult ? `<span class="pad-result">${escapeHtml(lastResult)}</span>` : ""}</button>${manage ? `<div class="pad-management"><button onclick="startSceneEdit(${jsArg(scene.id)})">Modifica</button><button class="btn-ghost-danger" onclick="deleteScene(${jsArg(scene.id)})">Elimina</button></div>` : ""}`;
         return tile;
     }
 
@@ -1290,7 +1292,7 @@
         const state = pending ? 'running' : !dev.online ? 'offline' : !gate && someOn ? 'on' : 'off';
         const label = pending ? 'Comando in esecuzione…' : !dev.online ? 'Non in linea' : gate ? 'Comando a impulso · a riposo' : !known ? 'Stato non disponibile' : allOn ? 'Acceso' : someOn ? 'Parzialmente acceso' : 'Spento';
         const progress = pending || finished ? commandProgress(pending ? localDeviceCommand.percent : 100) : '<span class="pad-dot"></span>';
-        return `<article class="device-card device-tile"><button type="button" class="device-primary scenario-pad state-${state}" data-device-primary="${escapeHtml(dev.deviceid)}" data-device-command data-offline="${!dev.online}" ${!dev.online?'disabled':''} aria-busy="${pending}" aria-label="${escapeHtml(dev.name || 'Dispositivo')}. ${label}. ${ownershipLabel(dev)}${dev.ownership?.sharedToOthers===true&&ownershipKind(dev)==='owned'?'. Condiviso da te':''}${multi ? '. Tocco: tutti i canali. Pressione prolungata: scegli canali.' : ''}" onclick="handleDeviceTap(event,${jsArg(dev.deviceid)})"><span class="pad-top"><span class="pad-icon">${icon(gate?'gate':'bulb')}</span>${ownershipBadge(dev)}${progress}</span><span class="pad-name">${escapeHtml(dev.name || 'Dispositivo')}</span><span class="pad-state">${label}</span><span class="pad-result">${gate ? 'La posizione non è rilevata · tocca per inviare un impulso' : multi ? 'Tocco: tutti i canali' : 'Tocca per accendere o spegnere'}</span></button>${multi ? `<button type="button" class="device-channel-options secondary-button" onclick="openChannelPicker(${jsArg(dev.deviceid)})" aria-label="Scegli canali di ${escapeHtml(dev.name || 'Dispositivo')}">Scegli canali · tieni premuto</button>` : ''}</article>`;
+        return `<article class="device-card device-tile"><button type="button" class="device-primary scenario-pad state-${state}" data-device-primary="${escapeHtml(dev.deviceid)}" data-device-surface data-offline="${!dev.online}" aria-disabled="${!dev.online}" aria-busy="${pending}" aria-label="${escapeHtml(dev.name || 'Dispositivo')}. ${label}. ${ownershipLabel(dev)}${dev.ownership?.sharedToOthers===true&&ownershipKind(dev)==='owned'?'. Condiviso da te':''}${multi ? '. Tocco: tutti i canali.' : ''}. Pressione prolungata: opzioni dispositivo." onclick="handleDeviceTap(event,${jsArg(dev.deviceid)})"><span class="pad-top"><span class="pad-icon">${icon(gate?'gate':'bulb')}</span>${ownershipBadge(dev)}${progress}</span><span class="pad-name">${escapeHtml(dev.name || 'Dispositivo')}</span><span class="pad-state">${label}</span><span class="pad-result">${gate ? 'La posizione non è rilevata · tocca per inviare un impulso' : multi ? 'Tocco: tutti i canali' : 'Tocca per accendere o spegnere'}</span></button>${`<button type="button" class="device-channel-options secondary-button" onclick="openChannelPicker(${jsArg(dev.deviceid)})" aria-label="Opzioni di ${escapeHtml(dev.name || 'Dispositivo')}">Opzioni · tieni premuto</button>`}</article>`;
     }
     function renderDeviceCards() {
         const search = document.getElementById("deviceSearch").value.trim().toLocaleLowerCase("it");
@@ -1553,7 +1555,7 @@
     function handleDeviceTap(event,id) {
         event?.preventDefault();
         if ((deviceSuppressedClicks.get(id)||0)>Date.now() || Date.now()-(deviceTapTimes.get(id)||0)<600) return;
-        if (commandBusy||activeCloudExecution()||devicesLoading||!devicesFresh||authRequired) return;
+        if (window.AppAccounts?.state.readOnly||commandBusy||activeCloudExecution()||devicesLoading||!devicesFresh||authRequired) return;
         const device=currentDevices.find(device=>device.deviceid===id);
         if(!device?.online){setMessage('Dispositivo non in linea.','error');return;}
         deviceTapTimes.set(id,Date.now());
@@ -1566,12 +1568,15 @@
     }
     function openChannelPicker(id) {
         const device=currentDevices.find(device=>device.deviceid===id),channels=device?deviceChannels(device):[];
-        if(!device||!channels.length||isPulseDevice(device))return;
+        if(!device)return;
         if(commandBusy||activeCloudExecution()){setMessage('Attendi la fine del comando.','error');return;}
         channelDeviceId=id;
-        document.getElementById('channelDialogTitle').textContent=device.name+' · scegli canali';
+        document.getElementById('channelDialogTitle').textContent=device.name+' · opzioni';
         document.getElementById('channelChoices').innerHTML=channels.map(outlet=>`<label class="room-choice"><input type="checkbox" data-channel-outlet="${outlet}" checked><span>CH ${outlet+1}</span></label>`).join('');
-        document.getElementById('channelError').textContent=device.online?'':'Dispositivo non in linea.';
+        document.querySelectorAll('#channelDialog [data-device-command]').forEach(b=>b.hidden=!channels.length||isPulseDevice(device));
+        document.getElementById('channelHelp').textContent=channels.length&&!isPulseDevice(device)?'Seleziona i canali da comandare oppure gestisci il dispositivo.':'Gestisci questo dispositivo dalla plancia.';
+        document.getElementById('removeDeviceButton').hidden=device.provider!=='home_assistant'||Boolean(window.AppAccounts?.state.readOnly);
+        document.getElementById('channelError').textContent=device.online?'':'Dispositivo non in linea: puoi comunque gestirlo.';
         document.getElementById('channelDialog').showModal();updateControlLocks();
     }
     async function applyChannelSelection(turnOn) {
@@ -1582,6 +1587,26 @@
         const allowed=deviceChannels(device);
         if(selected.some(outlet=>!allowed.includes(outlet))){error.textContent='I canali sono cambiati. Chiudi e riapri la selezione.';return;}
         document.getElementById('channelDialog').close();await toggleMulti(device.deviceid,selected,turnOn);
+    }
+    let pendingDeviceRemoval = null;
+    function askDeviceRemoval() {
+        const device=currentDevices.find(d=>d.deviceid===channelDeviceId);
+        if(!device||window.AppAccounts?.state.readOnly||commandBusy||activeCloudExecution())return;
+        pendingDeviceRemoval={id:device.deviceid,owner:window.AppAccounts?.state.selectedProvider};
+        document.getElementById('deviceRemoveName').textContent=device.name||'Dispositivo';
+        document.getElementById('deviceRemoveError').textContent='';
+        document.getElementById('deviceRemoveDialog').showModal();
+    }
+    async function confirmDeviceRemoval() {
+        const pending=pendingDeviceRemoval,button=document.getElementById('deviceRemoveConfirm'),error=document.getElementById('deviceRemoveError');
+        if(!pending||pending.owner!==window.AppAccounts?.state.selectedProvider){error.textContent='La plancia è cambiata. Chiudi e riapri le opzioni del dispositivo.';return;}
+        button.disabled=true;
+        try{
+            await window.PaceHA.removeDevice(pending.id);
+            pendingDeviceRemoval=null;
+            document.getElementById('deviceRemoveDialog').close();document.getElementById('channelDialog').close();
+            await loadDevices();setMessage('Dispositivo eliminato dalla plancia. Puoi aggiungerlo nuovamente dalla ricerca.','');
+        }catch(e){error.textContent=e.message;}finally{button.disabled=false;}
     }
     function initDeviceGestures() {
         document.addEventListener('pointerdown',event=>{
@@ -1600,14 +1625,14 @@
             const outside=event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom;
             if(gesture.cancelled||outside){deviceSuppressedClicks.set(gesture.id,Date.now()+800);return;}
             const device=currentDevices.find(device=>device.deviceid===gesture.id);
-            if(Date.now()-gesture.time>=550&&device&&deviceChannels(device).length&&!isPulseDevice(device)){
+            if(Date.now()-gesture.time>=550&&device){
                 deviceSuppressedClicks.set(gesture.id,Date.now()+800);event.preventDefault();openChannelPicker(gesture.id);
             }
         });
         document.addEventListener('contextmenu',event=>{
             const button=event.target.closest?.('[data-device-primary]');
             const device=currentDevices.find(device=>device.deviceid===button?.dataset.devicePrimary);
-            if(device&&deviceChannels(device).length&&!isPulseDevice(device)){
+            if(device){
                 event.preventDefault();deviceGesture=null;deviceSuppressedClicks.set(device.deviceid,Date.now()+800);
                 if(!document.getElementById('channelDialog').open)openChannelPicker(device.deviceid);
             }
