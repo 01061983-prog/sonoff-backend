@@ -445,7 +445,13 @@ app.post("/api/linked-devices",requireLogin,route(async(req,res)=>{
 }));
 
 async function listDevices(token, homes, {includeOwnership = false, nativeOwnership = false, deviceIds = null, linkedRegistry, fresh=false} = {}) {
-  if(homeAssistant?.provider.supports(token))return homeAssistant.provider.devices(token,homes,{deviceIds});
+  if(homeAssistant?.provider.supports(token)){
+    const devices=await homeAssistant.provider.devices(token,homes,{deviceIds});
+    // Retain the same physical-channel normalization after migrating from cloud.
+    // Historical MINIR4 scenarios may still select synthetic channels 1–3.
+    for(const device of devices)if(device.productModel==='MINIR4')singleRelayDevices.add(device.deviceid);
+    return devices;
+  }
   homes = homes || await families(token,{fresh});
   const devices = new Map();
   for (const home of homes) {
@@ -828,7 +834,7 @@ async function protectManualCommands(token,actions){
 }
 async function runCloudScene(context, run, scene, accessToken) {
   let confirmation=homeAssistant?.provider.supports(accessToken)?'Stato confermato da Home Assistant.':'Comandi accettati da eWeLink.';
-  let completed = 0, failure = null, protectionMessage = null;
+  let completed = 0, failure = null, protectionMessage = null, currentAction = null;
   try {
     const linkedRegistry=programming?.linkedDevices?await programming.linkedDevices(accessToken):[];
     if(homeAssistant?.provider.supports(accessToken)){
@@ -854,6 +860,7 @@ async function runCloudScene(context, run, scene, accessToken) {
     const guarded=await protectManualCommands(accessToken,scene.actions);
     protectionMessage=guarded.message;
     for (const action of guarded.actions) {
+      currentAction = action;
       const params = action.kind === "multi"
         ? { switches: action.outlets.map(outlet => ({ outlet, switch: action.state })) }
         : action.kind === "gate" || action.deviceId === GATE_ID
@@ -871,7 +878,10 @@ async function runCloudScene(context, run, scene, accessToken) {
           [scene.id]: { ...data.executions[scene.id], completed, expiresAt: Date.now() + 120000 } } });
       });
     }
-  } catch (error) { failure = error; }
+  } catch (error) {
+    failure = error;
+    console.warn('PACE scene command failed', {sceneId:scene.id,deviceId:currentAction?.deviceId||null,completed,total:scene.actions.length,code:error.code||null,message:error.message});
+  }
   try {
     await getSceneDatabase().runTransaction(async transaction => {
       const snapshot = await transaction.get(context.ref);
