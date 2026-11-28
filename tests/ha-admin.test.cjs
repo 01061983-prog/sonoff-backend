@@ -28,3 +28,14 @@ test('Matter replacement changes only the selected mapping and preserves saved s
  const stale=await f.request('POST',{op:'add',owner,expectedRevision:1,entityIds:['switch.new_matter']});assert.equal(stale.data.error,'ha_revision');
  }finally{f.module.stop();}
 });
+
+test('removal is account scoped, checks references transactionally and can restore the device through discovery',async()=>{
+ const f=setup();try{await drain();const prepared=await f.request('POST',{op:'prepare',owner,expectedRevision:0,mapping:{workspaceId:'fixture-home',workspaceName:'fixture',devices}});assert.equal(prepared.statusCode,200);f.module.bridge.configure=()=>{};
+ const id=devices[0].deviceId,program={owner,deviceId:id,name:'Keep this program'};f.db.store.set('ewelinkProgrammingSchedules/keep',program);
+ const blocked=await f.request('POST',{op:'remove',owner,expectedRevision:1,deviceId:id});assert.equal(blocked.data.error,'ha_device_in_use');assert.deepEqual(f.db.store.get('ewelinkProgrammingSchedules/keep'),program);assert.equal(f.db.store.get('paceHomeAssistantBindings/'+owner).revision,1);
+ f.db.store.delete('ewelinkProgrammingSchedules/keep');const result=await f.request('POST',{op:'remove',owner,expectedRevision:1,deviceId:id});assert.equal(result.statusCode,200);assert.equal(result.data.config.devices.length,devices.length-1);assert.equal(f.db.store.get('paceHomeAssistantBindings/'+owner).devices.length,devices.length);
+ const stale=await f.request('POST',{op:'remove',owner,expectedRevision:1,deviceId:devices[1].deviceId});assert.equal(stale.data.error,'ha_revision');
+ const foreign=await f.request('POST',{op:'remove',owner:'f'.repeat(64),expectedRevision:2,deviceId:id});assert.equal(foreign.data.error,'ha_scope');
+ f.module.bridge.catalogue=()=>[{...devices[0],supported:true,state:'unknown'}];const restored=await f.request('POST',{op:'add',owner,expectedRevision:2,entityIds:[devices[0].entityId]});assert.equal(restored.statusCode,200);assert.equal(restored.data.config.devices.length,devices.length);assert.deepEqual(f.db.store.get('paceHomeAssistantBindings/'+owner).removedDeviceIds,[]);
+ }finally{f.module.stop();}
+});

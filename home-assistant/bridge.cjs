@@ -59,7 +59,7 @@ module.exports=function createBridge({authenticate,now=Date.now,timeout=12000,he
   },
   snapshot(config){const p=peers.get(config.agentId),ready=!!p&&p.config.revision===config.revision&&p.ready&&now()-p.seenAt<=heartbeat*3;return {ready,states:ready?new Map(p.states):new Map(),observedAt:ready?p.seenAt:null};},
   async command(config,{deviceId,state,outlet=0,id=crypto.randomUUID()}){
-   const d=config.devices.find(d=>d.deviceId===deviceId),entityId=d&&channels(d).find(c=>c.outlet===outlet)?.entityId;if(!entityId||!['on','off'].includes(state))throw fail(400,'ha_command');const p=peers.get(config.agentId);
+   const d=config.devices.find(d=>d.deviceId===deviceId&&!config.removedDeviceIds?.includes(d.deviceId)),entityId=d&&channels(d).find(c=>c.outlet===outlet)?.entityId;if(!entityId||!['on','off'].includes(state))throw fail(400,'ha_command');const p=peers.get(config.agentId);
    if(!p||!this.snapshot(config).ready)throw fail(503,'ha_offline','Raspberry o Home Assistant non disponibile. Nessun comando inviato.');
    if(!['on','off'].includes(p.states.get(entityId)?.state))throw fail(503,'ha_device_offline','Il dispositivo non è disponibile in Home Assistant.');
    const pulse=d.controlMode==='pulse';if(pulse&&(state!=='on'||!p.capabilities.includes('native-pulse-v1')||p.states.get(entityId)?.state!=='off'))throw fail(409,'ha_pulse','Il comando a impulso richiede il ponte aggiornato e il relè a riposo.');

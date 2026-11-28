@@ -2,7 +2,7 @@
 (()=>{
  'use strict';
  function gridSize(width,height,scale){
-  const minWidth=(width<600?150:220)*scale,minHeight=200*scale;
+  const minWidth=(width<600?150:220)*scale,minHeight=250*scale;
   return {cols:Math.max(1,Math.min(6,Math.floor((width+16)/(minWidth+16)))),rows:Math.max(1,Math.min(width<600?3:5,Math.floor((height+16)/(minHeight+16))))};
  }
  document.addEventListener('DOMContentLoaded',()=>{
@@ -36,16 +36,11 @@
    if(tiles.length<=cols*rows)cols=Math.min(cols,Math.ceil(tiles.length/rows));
    const anchored=board.anchorKey?tiles.findIndex(tile=>tile.dataset.boardKey===board.anchorKey):-1;
    const anchor=anchored>=0?anchored:board.page*(board.capacity||cols*rows);
-   let count;
-   for(let attempt=0;attempt<30;attempt++){
-    count=cols*rows;board.page=Math.min(Math.floor(anchor/count),Math.max(0,Math.ceil(tiles.length/count)-1));
-    const visibleCount=Math.min(count,tiles.length-board.page*count),visibleCols=Math.min(cols,visibleCount),visibleRows=Math.ceil(visibleCount/visibleCols);
-    grid.style.setProperty('--scene-cols',String(visibleCols));grid.style.setProperty('--scene-rows',String(visibleRows));
-    tiles.forEach((tile,i)=>{tile.hidden=i<board.page*count||i>=(board.page+1)*count;});
-    const overflowing=tiles.filter(tile=>!tile.hidden).some(tile=>{const pad=tile.querySelector('.scenario-pad');return pad&&(pad.scrollHeight>pad.clientHeight+2||pad.scrollWidth>pad.clientWidth+2);});
-    if(!overflowing)break;
-    if(rows>1)rows--;else if(cols>1)cols--;else break;
-   }
+   // Capacity depends on the viewport and text size, never on transient command feedback.
+   const count=cols*rows;board.page=Math.min(Math.floor(anchor/count),Math.max(0,Math.ceil(tiles.length/count)-1));
+   const visibleCount=Math.min(count,tiles.length-board.page*count),visibleCols=Math.min(cols,visibleCount),visibleRows=Math.ceil(visibleCount/visibleCols);
+   grid.style.setProperty('--scene-cols',String(visibleCols));grid.style.setProperty('--scene-rows',String(visibleRows));
+   tiles.forEach((tile,i)=>{tile.hidden=i<board.page*count||i>=(board.page+1)*count;});
    if(grid===roomList){const size=Math.min((box.width-14*(cols-1)-4)/cols,(box.height-14*(rows-1)-12)/rows);grid.style.setProperty('--room-tile-size',Math.max(1,Math.floor(size))+'px');}
    board.capacity=count;board.anchorKey=tiles[board.page*count]?.dataset.boardKey||null;
    const total=Math.max(1,Math.ceil(tiles.length/count));previous.disabled=board.page===0;next.disabled=board.page>=total-1;

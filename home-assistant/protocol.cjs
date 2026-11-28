@@ -27,9 +27,11 @@ function binding(input){
   }else if(d.channels!==undefined||(d.kind==='multi'&&(!Array.isArray(d.outlets)||d.outlets.length!==1||d.outlets[0]!==0)))throw fail(400,'ha_channels','Il dispositivo dispone di un solo relè fisico.');
   return {deviceId:d.deviceId,name:d.name.trim(),entityId:d.entityId,kind:d.kind,outlets:d.kind==='multi'?(channels?[0,1]:[0]):[],model,...(matter?{source:'matter'}:{}),...(!matter&&pulseProfile(d)?{controlMode:'pulse',pulseMs:pulseProfile(d).pulseMs}:{}),...(channels?{channels}:{})};
  });
+ const removedDeviceIds=input.removedDeviceIds;
+ if(removedDeviceIds!==undefined&&(!Array.isArray(removedDeviceIds)||removedDeviceIds.length>200||new Set(removedDeviceIds).size!==removedDeviceIds.length||removedDeviceIds.some(id=>typeof id!=='string'||! /^[a-f0-9]{10}$/.test(id))))throw fail(400,'ha_mapping','Elenco dispositivi rimossi non valido.');
  const excludedDevices=input.excludedDevices;
  if(excludedDevices!==undefined&&(!Array.isArray(excludedDevices)||excludedDevices.length>200||excludedDevices.some(d=>!d||typeof d.deviceId!=='string'||! /^[a-f0-9]{10}$/.test(d.deviceId)||ids.has(d.deviceId)||typeof d.name!=='string'||!d.name.trim()||d.name.length>100||!Array.isArray(d.outlets)||!d.outlets.length||d.outlets.some(o=>!Number.isInteger(o)||o<0||o>3)||new Set(d.outlets).size!==d.outlets.length)||new Set(excludedDevices.map(d=>d.deviceId)).size!==excludedDevices.length))throw fail(400,'ha_exclusions','Dispositivi esclusi non validi.');
- return {owner:input.owner,accountId:input.accountId,workspaceId:input.workspaceId,workspaceName:input.workspaceName.trim(),devices,...(excludedDevices?{excludedDevices:excludedDevices.map(d=>({deviceId:d.deviceId,name:d.name.trim(),outlets:d.outlets}))}:{}),...(workspaces?{workspaces:workspaces.map(h=>({id:h.id,name:h.name.trim()}))}:{})};
+ return {owner:input.owner,accountId:input.accountId,workspaceId:input.workspaceId,workspaceName:input.workspaceName.trim(),devices,...(removedDeviceIds?{removedDeviceIds:[...removedDeviceIds]}:{}),...(excludedDevices?{excludedDevices:excludedDevices.map(d=>({deviceId:d.deviceId,name:d.name.trim(),outlets:d.outlets}))}:{}),...(workspaces?{workspaces:workspaces.map(h=>({id:h.id,name:h.name.trim()}))}:{})};
 }
 // Older cloud catalogues advertised four channels for a single-relay MINIR4.
 // Accept only the complete historical group, never an isolated virtual channel.
