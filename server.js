@@ -808,25 +808,32 @@ app.get("/api/user-scenes/events", requireLogin, route(async (req, res) => {
   const context = await sceneContext(req);
   res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
   res.flushHeaders();
-  let unsubscribe = () => {},unsubscribeLocal=()=>{};
-  const send = (name, payload) => { if (!res.writableEnded) res.write("event: " + name + "\ndata: " + JSON.stringify(payload) + "\n\n"); };
+  let unsubscribe = () => {},unsubscribeLocal=()=>{},heartbeat=null,maximum=null,closed=false;
+  const cleanup=()=>{if(closed)return;closed=true;unsubscribe();unsubscribeLocal();clearInterval(heartbeat);clearTimeout(maximum);};
+  // Register before any asynchronous setup: a closed browser must never leave
+  // a listener or heartbeat behind while initial authorization is still pending.
+  res.once('close',cleanup);
+  const send = (name, payload) => { if (!closed&&!res.writableEnded) res.write("event: " + name + "\ndata: " + JSON.stringify(payload) + "\n\n"); };
   const localToken=req.cookies.ewelink_access;
-  const sendLocal=()=>requestReads.live(async()=>{if(!homeAssistant?.provider.supports(localToken))return;try{if(appAccounts)await appAccounts.session(req);const snap=await homeAssistant.provider.snapshot(localToken);send('devices',{ok:true,devices:snap.devices,provider:'home_assistant'});}catch{send('sync-error',{message:'Aggiornamento dispositivi non disponibile.'});res.end();}});
-  if(homeAssistant?.provider.supports(localToken)){unsubscribeLocal=await homeAssistant.provider.watch(localToken,()=>{void sendLocal();});await sendLocal();}
-  unsubscribe = context.ref.onSnapshot(snapshot => requestReads.live(async()=>{
+  const sendLocal=()=>requestReads.live(async()=>{if(closed||!homeAssistant?.provider.supports(localToken))return;try{if(appAccounts)await appAccounts.session(req);const snap=await homeAssistant.provider.snapshot(localToken);send('devices',{ok:true,devices:snap.devices,provider:'home_assistant'});}catch{send('sync-error',{message:'Aggiornamento dispositivi non disponibile.'});res.end();}});
+  if(homeAssistant?.provider.supports(localToken)){const cancel=await homeAssistant.provider.watch(localToken,()=>{void sendLocal();});if(closed){cancel();return;}unsubscribeLocal=cancel;await sendLocal();}
+  if(closed||res.writableEnded||res.destroyed){cleanup();return;}
+  const cancelScenes = context.ref.onSnapshot(snapshot => requestReads.live(async()=>{
+    if(closed)return;
     try{if(appAccounts)await appAccounts.session(req);send("scenes",scenePayload(context,snapshot));}
     catch{send("sync-error",{message:"Accesso alla plancia non più autorizzato."});res.end();}
   }), () => {
     send("sync-error", { message: "Connessione Firebase interrotta. Riprova l’aggiornamento." });
     res.end();
   });
-  const heartbeat = setInterval(() => requestReads.live(async()=>{
+  if(closed){cancelScenes();return;}unsubscribe=cancelScenes;
+  heartbeat = setInterval(() => requestReads.live(async()=>{
+    if(closed)return;
     try{if(appAccounts)await appAccounts.session(req);if(!res.writableEnded)send("heartbeat",{provider:homeAssistant?.provider.supports(localToken)?"home_assistant":"ewelink"});}
     catch{send("sync-error",{message:"Sessione terminata. Accedi nuovamente."});res.end();}
   }), 20000);
   // Una nuova connessione verifica periodicamente che l'account sia ancora autenticato.
-  const maximum = setTimeout(() => res.end(), 15 * 60 * 1000);
-  res.on("close", () => { unsubscribe(); unsubscribeLocal(); clearInterval(heartbeat); clearTimeout(maximum); });
+  maximum = setTimeout(() => res.end(), 15 * 60 * 1000);
 }));
 
 async function protectManualCommands(token,actions){
