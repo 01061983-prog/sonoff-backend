@@ -5,10 +5,10 @@ const owner='a'.repeat(64),accountId='b'.repeat(64),agentId='c'.repeat(64),token
 const mapping=()=>({...binding({owner,accountId,workspaceId:'old-home',workspaceName:'Fixture Vidigulfo',devices:[{deviceId,name:'Vialetto fixture',entityId,kind:'multi',outlets:[0]}]}),agentId,revision:1,enabled:true});
 const listen=server=>new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(server.address().port)));
 async function until(predicate,timeout=4000){const started=Date.now();while(!predicate()){if(Date.now()-started>timeout)throw Error('Fixture condition timed out');await new Promise(r=>setTimeout(r,10));}}
-async function setup({g2=false,pulse=false,nativePulse=true,matter=false}={}){
+async function setup({g2=false,pulse=false,nativePulse=true,matter=false,restLag=0}={}){
  const entityId=pulse?'switch.basculante_sonoff_10028e5762_1':'switch.fixture_relay';
  let calls=0,suppressState=false,authorized=true,clock=Date.now(),config=mapping();const secondEntity='switch.extra_sonoff_1000000002_1';if(g2)config={...config,devices:[{...config.devices[0],model:'G2',outlets:[0,1],channels:[{outlet:0,entityId},{outlet:1,entityId:secondEntity}]}]};if(pulse)config={...config,devices:binding({...config,devices:[{deviceId:'10028e5762',entityId,name:'Pulse fixture',model:'MINI-D',kind:'multi',outlets:[0]}]}).devices};let secondState={entity_id:secondEntity,state:'off',attributes:{friendly_name:'New fixture relay',secret:'not forwarded'}};const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'pace-ha-test-'));let state={entity_id:entityId,state:'off',last_updated:new Date(clock).toISOString()};
- const haServer=http.createServer((req,res)=>{if(req.headers.authorization!=='Bearer local-ha-secret'){res.statusCode=401;res.end('{}');return;}if(req.url==='/api/states/'+secondEntity){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(secondState));return;}if(req.url==='/api/states/'+entityId){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(state));return;}res.statusCode=404;res.end('{}');});
+ const haServer=http.createServer((req,res)=>{if(req.headers.authorization!=='Bearer local-ha-secret'){res.statusCode=401;res.end('{}');return;}if(req.url==='/api/states/'+secondEntity){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(secondState));return;}if(req.url==='/api/states/'+entityId){res.setHeader('Content-Type','application/json');const observed=pulse&&calls>0&&state.state==='off'&&restLag-->0?{...state,state:'on'}:state;res.end(JSON.stringify(observed));return;}res.statusCode=404;res.end('{}');});
  const haWS=new WebSocketServer({server:haServer,path:'/api/websocket'});
  haWS.on('connection',socket=>{let authenticated=false,subscription;const send=m=>socket.readyState===1&&socket.send(JSON.stringify(m));send({type:'auth_required'});
  socket.on('message',data=>{const m=JSON.parse(data);if(m.type==='auth'){if(m.access_token==='local-ha-secret'){authenticated=true;send({type:'auth_ok'});}else send({type:'auth_invalid'});return;}if(!authenticated)return socket.close();
@@ -69,6 +69,20 @@ test('pulse safely releases the contact with one OFF when the native timer does 
 test('only the two explicitly verified impulse entities can be mapped as pulse controls',()=>{const {pulseProfile}=require('../home-assistant/protocol.cjs');const known={deviceId:'10028e5762',entityId:'switch.basculante_sonoff_10028e5762_1',model:'MINI-D',name:'Basculante',kind:'multi',outlets:[0]};const d=binding({...mapping(),devices:[known]}).devices[0];assert.equal(d.controlMode,'pulse');assert.equal(pulseProfile(d).pulseMs,500);assert.throws(()=>binding({...mapping(),devices:[{...known,entityId:'switch.some_other_relay'}]}),{code:'ha_model'});assert.throws(()=>binding({...mapping(),devices:[{...known,deviceId:'1000000099'}]}),{code:'ha_model'});});
 
 
+test('pulse waits for delayed native rest without generating a second ON or an unnecessary OFF',{timeout:15000},async()=>{
+ const f=await setup({pulse:true,restLag:2});try{
+  const token=(await f.provider.credentials(owner)).accessToken;
+  const result=await f.provider.call('/v2/device/thing/status',token,{type:1,id:f.config.devices[0].deviceId,params:{switch:'on'}});
+  assert.equal(result.data.status,'pulse_accepted');assert.equal(result.data.state,'off');assert.equal(f.commands(),1);
+ }finally{await f.close();}
+});
+test('pulse awaits delayed confirmation after its single safety release',{timeout:15000},async()=>{
+ const f=await setup({pulse:true,nativePulse:false,restLag:2});try{
+  const token=(await f.provider.credentials(owner)).accessToken;
+  const result=await f.provider.call('/v2/device/thing/status',token,{type:1,id:f.config.devices[0].deviceId,params:{switch:'on'}});
+  assert.equal(result.data.status,'pulse_accepted');assert.equal(result.data.state,'off');assert.equal(f.commands(),2);
+ }finally{await f.close();}
+});
 test('Matter discovery adds a plug through the authenticated bridge and confirms real readback without cloud calls',{timeout:15000},async()=>{
  const f=await setup({matter:true});try{
   const found=await f.bridge.discover(f.config);assert.equal(found.length,1);assert.equal(found[0].source,'matter');assert.equal(found[0].supported,true);assert.equal(f.commands(),0);

@@ -1,3 +1,8 @@
+# 0.1.4
+
+- Attesa limitata della conferma di ritorno a riposo dei relè a impulso, anche dopo il rilascio di sicurezza.
+- Un solo impulso ON; le verifiche aggiuntive sono letture locali di Home Assistant, senza Firebase o eWeLink.
+
 # 0.1.3
 
 - Ricerca su richiesta delle prese Matter con un solo comando ON/OFF, senza elenco fisso di modelli.
