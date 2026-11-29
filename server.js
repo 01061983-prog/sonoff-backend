@@ -811,19 +811,19 @@ app.get("/api/user-scenes/events", requireLogin, route(async (req, res) => {
   let unsubscribe = () => {},unsubscribeLocal=()=>{};
   const send = (name, payload) => { if (!res.writableEnded) res.write("event: " + name + "\ndata: " + JSON.stringify(payload) + "\n\n"); };
   const localToken=req.cookies.ewelink_access;
-  const sendLocal=async()=>{if(!homeAssistant?.provider.supports(localToken))return;try{if(appAccounts)await appAccounts.session(req);const snap=await homeAssistant.provider.snapshot(localToken);send('devices',{ok:true,devices:snap.devices,provider:'home_assistant'});}catch{send('sync-error',{message:'Aggiornamento dispositivi non disponibile.'});res.end();}};
+  const sendLocal=()=>requestReads.live(async()=>{if(!homeAssistant?.provider.supports(localToken))return;try{if(appAccounts)await appAccounts.session(req);const snap=await homeAssistant.provider.snapshot(localToken);send('devices',{ok:true,devices:snap.devices,provider:'home_assistant'});}catch{send('sync-error',{message:'Aggiornamento dispositivi non disponibile.'});res.end();}});
   if(homeAssistant?.provider.supports(localToken)){unsubscribeLocal=await homeAssistant.provider.watch(localToken,()=>{void sendLocal();});await sendLocal();}
-  unsubscribe = context.ref.onSnapshot(async snapshot => {
+  unsubscribe = context.ref.onSnapshot(snapshot => requestReads.live(async()=>{
     try{if(appAccounts)await appAccounts.session(req);send("scenes",scenePayload(context,snapshot));}
     catch{send("sync-error",{message:"Accesso alla plancia non più autorizzato."});res.end();}
-  }, () => {
+  }), () => {
     send("sync-error", { message: "Connessione Firebase interrotta. Riprova l’aggiornamento." });
     res.end();
   });
-  const heartbeat = setInterval(async () => {
+  const heartbeat = setInterval(() => requestReads.live(async()=>{
     try{if(appAccounts)await appAccounts.session(req);if(!res.writableEnded)send("heartbeat",{provider:homeAssistant?.provider.supports(localToken)?"home_assistant":"ewelink"});}
     catch{send("sync-error",{message:"Sessione terminata. Accedi nuovamente."});res.end();}
-  }, 20000);
+  }), 20000);
   // Una nuova connessione verifica periodicamente che l'account sia ancora autenticato.
   const maximum = setTimeout(() => res.end(), 15 * 60 * 1000);
   res.on("close", () => { unsubscribe(); unsubscribeLocal(); clearInterval(heartbeat); clearTimeout(maximum); });
