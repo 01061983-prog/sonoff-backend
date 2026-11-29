@@ -43,10 +43,13 @@ module.exports=function createHAClient({restURL,websocketURL,token,entities,WebS
    await request('call_service',{domain:entityId.split('.')[0],service:'turn_on',target:{entity_id:entityId}});
    await new Promise(resolve=>setTimeout(resolve,pulseMs+150));
    const read=async()=>{const response=await fetch(restURL+'/states/'+encodeURIComponent(entityId),{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(1500)});if(!response.ok)throw fail(502,'ha_readback');const value=safeState(await response.json());if(value.entity_id!==entityId)throw fail(502,'ha_readback');apply(value);return value;};
-   let state=await read();
+   const rest=async()=>{let state;for(let attempt=0;attempt<3;attempt++){state=await read();if(state.state==='off')return state;if(state.state!=='on')throw fail(504,'ha_uncertain');if(attempt<2)await new Promise(resolve=>setTimeout(resolve,250));}return state;};
+   // The local integration can publish relay rest slightly after its service
+   // response. Await that observation; never repeat an ON to obtain feedback.
+   let state=await rest();
    // OFF releases the contact; it never repeats the ON pulse. This also protects
    // against a native inching option being changed after configuration.
-   if(state.state==='on'){await request('call_service',{domain:entityId.split('.')[0],service:'turn_off',target:{entity_id:entityId}});state=await read();}
+   if(state.state==='on'){await request('call_service',{domain:entityId.split('.')[0],service:'turn_off',target:{entity_id:entityId}});state=await rest();}
    if(state.state!=='off')throw fail(504,'ha_uncertain');
    return state; // HA accepted the command and relay is at rest; position is unknown.
   },
