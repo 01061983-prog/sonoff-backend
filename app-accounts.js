@@ -73,7 +73,7 @@ module.exports=function createAccounts({db,auth,secret,appid,adminEmail,origin,w
   return req.appAccount?.status==='active'&&(await isAdmin(req.appActor)||workspaceGrant(req.appActor,req.appAccount)?.reconnect===true);
  }
  async function workspaceChoices(actor,req){
-  const root=await isAdmin(actor),rows=await profiles().get();
+  const root=await isAdmin(actor),rows=await requestReads.get(profiles());
   return rows.docs.filter(s=>s.id!==actor.id&&s.data().status==='active'&&s.data().providerOwner&&(root||workspaceGrant(actor,{...s.data(),id:s.id}))).map(s=>({id:'client:'+s.id,label:s.data().name,name:s.data().name,person:s.data().person||'',logo:s.data().logo||'',contextLabel:'Plancia cliente'})).sort((a,b)=>a.name.localeCompare(b.name,'it'));
  }
  async function switchChoices(req,a){
@@ -186,7 +186,7 @@ module.exports=function createAccounts({db,auth,secret,appid,adminEmail,origin,w
   }
   if(allowActAs&&req.cookies?.[ACT]){
    const id=req.cookies[ACT];if(!/^[a-f0-9]{64}$/.test(id))throw fail(401,'app_actas_expired','Accesso alla plancia utente scaduto.');
-   const s=await db().collection('ewelinkAppDelegations').doc(hash(id)).get(),d=s.data();
+   const s=await requestReads.get(db().collection('ewelinkAppDelegations').doc(hash(id))),d=s.data();
    if(!d||d.actor!==actor.uid||d.until<=now()||!await isAdmin(actor)||!desktop(req))throw fail(401,'app_actas_expired','Accesso amministratore scaduto. Torna alla gestione account.');
    req.appWorkspace=false;req.appAccount=await read(d.target).catch(error=>{if(error.status===404)throw fail(401,'app_actas_expired','Plancia rimossa. Torna alla gestione account.');throw error;});req.appImpersonating=true;req.appReadOnly=req.appAccount.status!=='active';
   }
@@ -259,7 +259,7 @@ module.exports=function createAccounts({db,auth,secret,appid,adminEmail,origin,w
   if(email){const old=await db().collection('ewelinkAppDeletedAccounts').where('email','==',email).get();for(const d of old.docs)await d.ref.delete();}
   if(uid){await auth().revokeRefreshTokens(uid).catch(()=>{});await auth().deleteUser(uid).catch(()=>{});}
  }
- async function providerAccount(owner){const s=await links().doc(owner).get();if(!s.exists)return null;if(s.data().deleted)throw fail(403,'app_blocked','Plancia rimossa: comandi automatici bloccati.');return read(s.data().accountId);}
+ async function providerAccount(owner){const s=await requestReads.get(links().doc(owner));if(!s.exists)return null;if(s.data().deleted)throw fail(403,'app_blocked','Plancia rimossa: comandi automatici bloccati.');return read(s.data().accountId);}
  async function authorizeOwner(owner){const a=await providerAccount(owner);if(a&&a.status!=='active')throw fail(403,'app_blocked','Account sospeso: comandi automatici bloccati.');if(a&&connections(a).some(c=>c.owner===owner&&c.workspaceAccountId))throw fail(403,'app_link_workspace','Questo vecchio collegamento è stato sostituito dalla plancia cliente. Usa la plancia cliente per dispositivi e programmazioni.');return a;}
  async function provider(req){
   const a=await session(req);
