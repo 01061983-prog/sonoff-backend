@@ -21,10 +21,10 @@
   <link rel="stylesheet" href="account-auth.css?v=91">
   <script src="text-size.js?v=64"></script>
   <script src="scene-pages.js?v=105"></script>
-  <script src="room-map.js?v=48"></script>
-  <link rel="stylesheet" href="room-map.css?v=48">
-  <script src="room-buttons.js?v=106"></script>
-  <link rel="stylesheet" href="room-buttons.css?v=106">
+  <script src="room-map.js?v=107"></script>
+  <link rel="stylesheet" href="room-map.css?v=107">
+  <script src="room-buttons.js?v=107"></script>
+  <link rel="stylesheet" href="room-buttons.css?v=107">
   <link rel="stylesheet" href="app.css?v=105">
   <script src="menu-bar.js?v=61"></script>
   <link rel="stylesheet" href="menu-bar.css?v=65">
@@ -1041,7 +1041,7 @@
         cloudExecutions = data.executions || {};
         sceneSyncMode = "live";
         for(const [id,run] of Object.entries(cloudExecutions)){
-            if(run.status==='succeeded'&&cloudScenes.some(s=>s.id===id&&!s.actions.some(a=>a.kind==='gate'||a.pulse===true))&&(previousExecutions[id]?.status==='running'||localRunningScene===id)&&sceneConfirmations.get(id)?.runId!==run.runId)
+            if(run.status==='succeeded'&&run.confirmationSource!=='home_assistant'&&cloudScenes.some(s=>s.id===id&&!s.actions.some(a=>a.kind==='gate'||a.pulse===true))&&(previousExecutions[id]?.status==='running'||localRunningScene===id)&&sceneConfirmations.get(id)?.runId!==run.runId)
                 sceneConfirmations.set(id,{runId:run.runId,after:devicesReadSerial+1});
         }
         if (!migrationScenes().length) {
@@ -1049,7 +1049,7 @@
         }
         renderScenes();
         updateSyncLabel();
-        const completed = sceneConfirmations.size>0 || Object.entries(cloudExecutions).some(([id, run]) => previousExecutions[id]?.status === "running" && run.status !== "running");
+        const completed = sceneConfirmations.size>0 || Object.entries(cloudExecutions).some(([id, run]) => previousExecutions[id]?.status === "running" && run.status !== "running" && run.confirmationSource!=="home_assistant");
         if (completed && !devicesLoading && !commandBusy) {
             void loadDevices();
         }
@@ -1067,7 +1067,7 @@
         const activeStream=sceneStream;
         sceneStream.addEventListener("heartbeat", event => { sceneLastHeartbeat = Date.now();try{if(JSON.parse(event.data).provider==='home_assistant')haDeviceStreamAt=Date.now();}catch{} });
         sceneStream.addEventListener("devices", event => {
-            try{if(sceneStream!==activeStream||commandBusy)return;const data=JSON.parse(event.data);if(!Array.isArray(data.devices)||data.provider!=='home_assistant')return;haDeviceStreamAt=Date.now();devicesReadSerial++;applyDeviceSnapshot(data);renderDashboard();updateControlLocks();}catch{}
+            try{if(sceneStream!==activeStream)return;const data=JSON.parse(event.data);if(!Array.isArray(data.devices)||data.provider!=='home_assistant')return;haDeviceStreamAt=Date.now();devicesReadSerial++;applyDeviceSnapshot(data);renderDashboard();updateControlLocks();}catch{}
         });
         sceneStream.addEventListener("scenes", event => {
             sceneLastHeartbeat = Date.now();
