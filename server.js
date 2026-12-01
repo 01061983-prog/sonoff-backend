@@ -274,7 +274,7 @@ app.use("/app", express.static(path.join(__dirname, "public"), { index: "index.h
 // Compatibilità con i file caricati accanto a server.js su GitHub.
 // Sono esposti soltanto gli asset elencati, mai il codice del backend.
 const WEBAPP_ASSETS = [
-  "index.html", "sonoff.html.html", "ha-settings.js", "ha-settings.css", "command-feedback.js", "request-backoff.js", "app.css", "text-size.js", "scene-pages.js", "room-map.js", "room-map.css", "account-auth.js", "account-auth.css", "menu-bar.js", "menu-bar.css", "push-settings.js", "climate.js", "climate.css", "manifest.webmanifest", "sw.js",
+  "index.html", "sonoff.html.html", "ha-settings.js", "ha-settings.css", "command-feedback.js", "request-backoff.js", "app.css", "text-size.js", "scene-pages.js", "room-map.js", "room-map.css", "room-buttons.js", "room-buttons.css", "account-auth.js", "account-auth.css", "menu-bar.js", "menu-bar.css", "push-settings.js", "climate.js", "climate.css", "manifest.webmanifest", "sw.js",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png",
   "icons/icon-maskable.png", "icons/apple-touch-icon.png"
 ];
@@ -745,7 +745,7 @@ async function changeRoom(context, body, req) {
         throw cloudError(400,"room_member_unavailable","Uno degli elementi non è più disponibile. Rimuovilo dalla stanza oppure aggiorna i dispositivi.");
       if(incoming.mode==="map"&&!image&&!previous?.imageVersion)
         throw cloudError(400,"room_image_required","Carica un’immagine per la stanza.");
-      const next = {...incoming,annotations:incoming.mode==='map'&&body.room.annotations===undefined?previous?.annotations||[]:incoming.annotations,version:actualVersion+1,updatedAt:Date.now(),
+      const next = {...incoming,...(previous?.buttons?{buttons:previous.buttons}:{}),annotations:incoming.mode==='map'&&body.room.annotations===undefined?previous?.annotations||[]:incoming.annotations,version:actualVersion+1,updatedAt:Date.now(),
         ...(incoming.mode==="map"?{imageVersion:image?actualVersion+1:previous.imageVersion}:{})};
       if(image&&incoming.mode==="map")transaction.set(roomImageRef(context,id),{image,version:next.imageVersion});
       if(previous?.mode==="map"&&incoming.mode!=="map")transaction.set(roomImageRef(context,id),{image:null,version:actualVersion+1});
@@ -759,9 +759,36 @@ async function changeRoom(context, body, req) {
   });
 }
 
+async function changeRoomButton(context,body,req){
+  requireRoomEditor(req);
+  let scene=null;
+  if(body.op==='room-button-upsert'){
+    scene=cleanScene(body.scene);
+    if(new Set(scene.actions.map(a=>a.deviceId)).size!==scene.actions.length)throw cloudError(400,'invalid_scene','Scegli una sola azione per dispositivo.');
+    if(scene.mode==='toggle'&&new Set(scene.actions.map(a=>a.state)).size!==1)throw cloudError(400,'invalid_scene','Per alternare accensione e spegnimento scegli azioni tutte uguali.');
+    const devices=await listDevices(req.cookies.ewelink_access,[context.workspace]);
+    const linked=programming?.linkedDevices?await programming.linkedDevices(req.cookies.ewelink_access):[];
+    for(const action of scene.actions){
+      const device=devices.find(d=>d.deviceid===action.deviceId);
+      if(!device)throw cloudError(400,'room_member_unavailable','Un dispositivo non appartiene alla plancia selezionata. Aggiorna l’elenco.');
+      const pulse=device.controlMode==='pulse'||device.deviceid===GATE_ID;
+      if(pulse&&(action.kind!=='gate'||action.state!=='on'||scene.mode==='toggle')||!pulse&&(action.kind==='gate'||action.pulse))throw cloudError(400,'ha_pulse','Scegli il comando a impulso soltanto per i relè configurati come pulsante.');
+      await assertLinkedDeviceChannels(req.cookies.ewelink_access,action.deviceId,action.kind==='multi'?action.outlets:action.kind==='gate'?[0]:null,linked);
+    }
+  }
+  await getSceneDatabase().runTransaction(async transaction=>{
+    const snapshot=await transaction.get(context.ref);
+    if(!snapshot.exists)throw cloudError(409,'room_conflict','Attendi la sincronizzazione della stanza.');
+    transaction.set(context.ref,require('./room-buttons.cjs')(workspaceData(snapshot),body,scene));
+  });
+}
 app.post("/api/user-scenes", requireLogin, route(async (req, res) => {
   const context = await sceneContext(req);
   const body = req.body || {};
+  if(['room-button-upsert','room-button-remove'].includes(body.op)){
+    await changeRoomButton(context,body,req);
+    return res.json(scenePayload(context,await context.ref.get()));
+  }
   if (["room-upsert","room-delete"].includes(body.op)) {
     await changeRoom(context,body,req);
     return res.json(scenePayload(context,await context.ref.get()));

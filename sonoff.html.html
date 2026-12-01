@@ -23,6 +23,8 @@
   <script src="scene-pages.js?v=105"></script>
   <script src="room-map.js?v=48"></script>
   <link rel="stylesheet" href="room-map.css?v=48">
+  <script src="room-buttons.js?v=106"></script>
+  <link rel="stylesheet" href="room-buttons.css?v=106">
   <link rel="stylesheet" href="app.css?v=105">
   <script src="menu-bar.js?v=61"></script>
   <link rel="stylesheet" href="menu-bar.css?v=65">
@@ -154,7 +156,7 @@
   <section id="roomsView" class="view" style="display:none" aria-labelledby="roomsHeading">
     <div class="page-heading"><div><h1 id="roomsHeading">Stanze<span class="green-dot">.</span></h1><p class="heading-sub">Raccogli scenari e dispositivi nei tuoi spazi. Aprire una stanza non invia comandi.</p></div><button class="primary-button" data-room-edit onclick="editRoom(null)">Crea nuova stanza</button></div>
     <p id="roomsStatus" class="page-note" role="status"></p><div id="roomsList" class="rooms-grid"></div>
-    <section id="roomDetail" hidden aria-labelledby="roomTitle"><div class="room-toolbar"><button class="secondary-button" onclick="openRooms()">Tutte le stanze</button><h2 id="roomTitle"></h2><button class="secondary-button" data-room-edit onclick="editRoom(selectedRoomId)">Modifica stanza</button></div><div id="roomMembers" class="room-members"></div></section>
+    <section id="roomDetail" hidden aria-labelledby="roomTitle"><div class="room-toolbar"><button class="secondary-button" onclick="openRooms()">Tutte le stanze</button><h2 id="roomTitle"></h2><button class="secondary-button" data-room-edit onclick="editRoom(selectedRoomId)">Modifica stanza</button></div><div id="roomButtonToolbar" class="room-button-toolbar" hidden><strong id="roomButtonCaption">Pulsanti della stanza</strong><button type="button" id="roomButtonCreate" class="primary-button">＋ Crea pulsante</button></div><div id="roomButtonMapList" class="room-button-map-list" hidden></div><div id="roomMembers" class="room-members"></div></section>
   </section>
 
   <section id="programmingView" class="view" style="display:none" aria-labelledby="programmingHeading">
@@ -485,6 +487,7 @@
         cloudScenes = null;
         cloudRooms = []; selectedRoomId = null;
         document.getElementById('roomEditorDialog').close?.();
+        window.RoomButtons?.reset();
         document.getElementById('channelDialog').close?.();document.getElementById('deviceRemoveDialog').close?.();pendingDeviceRemoval=null;
         sceneWorkspace = null;
         cloudExecutions = {};
@@ -1419,6 +1422,10 @@
             scope:()=>(window.AppAccounts?.state.account?.id||'')+':'+(sceneWorkspace?.id||''),
             request:apiRequest,redraw:renderRooms
         });
+        window.RoomButtons?.init({
+            state:()=>({rooms:cloudRooms,scenes:loadUserScenes(),devices:currentDevices,scope:sessionContextKey()+':'+(sceneWorkspace?.id||''),canEdit:Boolean(window.RoomMap?.canEdit()),readOnly:Boolean(window.AppAccounts?.state.readOnly),ready:sceneSyncMode==='live'&&!authRequired&&Boolean(sceneWorkspace)&&navigator.onLine!==false,running:commandBusy||Boolean(activeCloudExecution())}),
+            change:cloudSceneChange,tile:makeSceneTile,isPulse:isPulseDevice,redraw:renderRooms,notify:message=>setMessage(message,'')
+        });
         document.getElementById('roomEditorForm').addEventListener('submit',saveRoom);
         initDeviceGestures();
         document.getElementById("menuBtn").addEventListener("click", openNavigation);
@@ -1492,17 +1499,20 @@
         document.getElementById('editCurrentRoomBtn').hidden=!room||!window.RoomMap?.canEdit();
         list.hidden=Boolean(room);detail.hidden=!room;
         document.getElementById('roomsView').dataset.mode=room?.mode||'list';
+        window.RoomButtons?.render(null,document.getElementById('roomMembers'));
         if (!room) {
-            list.innerHTML=cloudRooms.length?cloudRooms.map(room=>`<article class="room-folder scenario-unit" data-board-key="room:${escapeHtml(room.id)}"><button type="button" class="room-open scenario-pad room-cover" data-room-cover="${escapeHtml(room.id)}" onclick="openRoom(${jsArg(room.id)})"><span class="pad-top"><span class="pad-icon">${icon('building')}</span><span class="pad-dot"></span></span><span class="pad-name">${escapeHtml(room.name)}</span><span class="pad-state">${room.members.length} ${room.members.length===1?'elemento':'elementi'}</span><span class="pad-result">${room.mode==='map'?'Immagine interattiva · ':''}Apri stanza →</span></button>${roomsManaging&&window.RoomMap?.canEdit()?`<div class="room-folder-actions"><button class="secondary-button" data-room-edit onclick="editRoom(${jsArg(room.id)})">Modifica</button><button class="btn-ghost-danger" onclick="deleteRoom(${jsArg(room.id)})">Elimina</button></div>`:''}</article>`).join(''):'<div class="empty-state"><h2>Nessuna stanza</h2><p>Crea una stanza e scegli gli scenari o i dispositivi da raccogliere.</p></div>';
+            list.innerHTML=cloudRooms.length?cloudRooms.map(room=>`<article class="room-folder scenario-unit" data-board-key="room:${escapeHtml(room.id)}"><button type="button" class="room-open scenario-pad room-cover" data-room-cover="${escapeHtml(room.id)}" onclick="openRoom(${jsArg(room.id)})"><span class="pad-top"><span class="pad-icon">${icon('building')}</span><span class="pad-dot"></span></span><span class="pad-name">${escapeHtml(room.name)}</span><span class="pad-state">${(window.RoomButtons?.count(room)||room.members.length)} ${(window.RoomButtons?.count(room)||room.members.length)===1?'elemento':'elementi'}</span><span class="pad-result">${room.mode==='map'?'Immagine interattiva · ':''}Apri stanza →</span></button>${roomsManaging&&window.RoomMap?.canEdit()?`<div class="room-folder-actions"><button class="secondary-button" data-room-edit onclick="editRoom(${jsArg(room.id)})">Modifica</button><button class="btn-ghost-danger" onclick="deleteRoom(${jsArg(room.id)})">Elimina</button></div>`:''}</article>`).join(''):'<div class="empty-state"><h2>Nessuna stanza</h2><p>Crea una stanza e scegli gli scenari o i dispositivi da raccogliere.</p></div>';
             window.RoomMap?.previews?.(cloudRooms,list);
             return;
         }
         document.getElementById('roomTitle').textContent=room.name;
         const members=document.getElementById('roomMembers');members.innerHTML='';
         members.classList.remove('room-map-members');
-        if(room.mode==='map'&&window.RoomMap){window.RoomMap.render(room,members);updateControlLocks();return;}
+        if(room.mode==='map'&&window.RoomMap){window.RoomMap.render(room,members);window.RoomButtons?.render(room,members,true);updateControlLocks();return;}
+        window.RoomButtons?.render(room,members);
         for (const member of room.members) {
             if (member.kind==='scene') {
+                if(room.buttons?.includes(member.id))continue;
                 const scene=loadUserScenes().find(scene=>scene.id===member.id);
                 if (scene) {members.appendChild(makeSceneTile(scene));continue;}
             } else if (member.kind==='device') {
@@ -1511,7 +1521,7 @@
             }
             const missing=document.createElement('p');missing.className='scenario-unit room-missing';missing.dataset.boardKey=member.kind+':'+member.id;missing.textContent=(member.kind==='scene'?'Scenario':'Dispositivo')+' non disponibile. Puoi rimuoverlo con Modifica stanza.';members.appendChild(missing);
         }
-        if (!room.members.length) members.innerHTML='<p class="page-note">La stanza è vuota. Premi Modifica stanza per aggiungere elementi.</p>';
+        if (!members.children.length) members.innerHTML='<p class="page-note">La stanza è vuota. Premi Crea pulsante o Modifica stanza per aggiungere elementi.</p>';
         updateControlLocks();
     }
     function editRoom(id) {
