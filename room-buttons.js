@@ -40,7 +40,7 @@
   $('roomButtonForm').onsubmit=save;
   $('roomButtonRemove').onclick=remove;
   $('roomButtonMode').onchange=()=>{$('roomButtonModeHint').textContent=$('roomButtonMode').value==='toggle'?'Se tutti i dispositivi scelti sono accesi, li spegne; altrimenti li accende. Non disponibile per gli impulsi.':'Ogni pressione esegue le azioni impostate. Salvare non aziona i dispositivi.';};
-  $('roomButtonDevices').addEventListener('change',event=>{const row=event.target.closest('[data-room-button-device]');if(!row)return;const enabled=row.querySelector('[data-room-button-use]').checked;row.classList.toggle('is-selected',enabled);row.querySelectorAll('select,[data-room-button-channel]').forEach(input=>input.disabled=!enabled);});
+  $('roomButtonDevices').addEventListener('change',event=>{const row=event.target.closest('[data-room-button-device]');if(!row)return;const enabled=row.querySelector('[data-room-button-use]').checked;row.classList.toggle('is-selected',enabled);row.querySelectorAll('select,[data-room-button-channel]').forEach(input=>input.disabled=!enabled);if(enabled&&api.isPulse(api.state().devices.find(d=>d.deviceid===row.dataset.roomButtonDevice))){$('roomButtonMode').value='command';$('roomButtonMode').onchange();}});
  }
  function render(room,target,mapMode=false){
   const s=api.state(),toolbar=$('roomButtonToolbar'),mapList=$('roomButtonMapList');
@@ -58,7 +58,12 @@
    const scene=s.scenes.find(scene=>scene.id===id);
    if(!scene){const missing=document.createElement('div');missing.className='scenario-unit room-missing';missing.textContent='Pulsante non disponibile negli scenari.';if(s.canEdit&&!s.readOnly){const manage=document.createElement('button');manage.textContent='Gestisci pulsante';manage.onclick=()=>open(room.id,id);missing.append(manage);}destination.append(missing);continue;}
    const tile=api.tile(scene);tile.classList.add('room-custom-button');tile.dataset.boardKey='room-button:'+id;
-   if(s.canEdit&&!s.readOnly){tile.classList.add('is-editable');const management=document.createElement('div');management.className='room-button-management';const edit=document.createElement('button');edit.type='button';edit.className='secondary-button';edit.textContent='Modifica pulsante';edit.setAttribute('aria-label','Modifica pulsante '+scene.name);edit.disabled=!editable()||saving;edit.onclick=()=>open(room.id,id);management.append(edit);tile.append(management);}
+   const control=tile.querySelector('.scene-run'),status=tile.querySelector('.pad-state');
+   if(scene.mode==='toggle'&&control&&status&&control.getAttribute('aria-busy')!=='true'&&control.dataset.offline!=='true'){
+    const next=status.textContent==='Acceso'?'Spegni':'Accendi';
+    if(['Acceso','Spento','Parzialmente acceso'].includes(status.textContent)){status.textContent+=' · '+next;control.setAttribute('aria-label',control.getAttribute('aria-label')+'. Tocca per '+(next==='Spegni'?'spegnere':'accendere'));}
+   }
+   if(s.canEdit&&!s.readOnly){tile.classList.add('is-editable');const management=document.createElement('div');management.className='room-button-management';const edit=document.createElement('button');edit.type='button';edit.className='secondary-button';edit.textContent=mapMode?'✎':'Modifica pulsante';edit.setAttribute('aria-label','Modifica pulsante '+scene.name);edit.disabled=!editable()||saving;edit.onclick=()=>open(room.id,id);management.append(edit);tile.append(management);}
    destination.append(tile);
   }
  }
@@ -68,7 +73,7 @@
   if(!room||id&&!(room.buttons||[]).includes(id))return;
   draft={roomId,id:id||crypto.randomUUID(),roomVersion:room.version||1,sceneVersion:scene?.version||0,scope:s.scope};
   $('roomButtonTitle').textContent=id?'Modifica pulsante':'Crea pulsante';$('roomButtonRoom').textContent=room.name;
-  $('roomButtonName').value=scene?.name||'';$('roomButtonMode').value=scene?.mode==='toggle'?'toggle':'command';$('roomButtonMode').onchange();
+  $('roomButtonName').value=scene?.name||'';$('roomButtonMode').value=!id||scene?.mode==='toggle'?'toggle':'command';$('roomButtonMode').onchange();
   const devices=[...s.devices];for(const action of scene?.actions||[])if(!devices.some(d=>d.deviceid===action.deviceId))devices.push({deviceid:action.deviceId,name:'Dispositivo non più disponibile',missing:true});
   $('roomButtonDevices').innerHTML=devices.map(d=>{
    const action=scene?.actions.find(a=>a.deviceId===d.deviceid),pulse=api.isPulse(d),outlets=pulse?null:channels(d),selected=Boolean(action),available=!d.missing&&(!outlets||outlets.length>0),chosen=pulse?'pulse':action?.state||'on';

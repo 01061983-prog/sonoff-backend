@@ -105,7 +105,8 @@
  }
  function fitReference(element){
   const area=element.querySelector('.room-reference-text'),copy=element.querySelector('.room-reference-copy');if(!area||!area.clientWidth||!area.clientHeight)return;
-  let low=4,high=Math.min(96,area.clientHeight);
+  const minimum=element.closest('.map-edit-stage')?4:12;
+  let low=minimum,high=Math.max(minimum,Math.min(96,area.clientHeight));
   for(let i=0;i<9;i++){const mid=(low+high)/2;copy.style.fontSize=mid+'px';if(copy.scrollHeight>area.clientHeight+.5||copy.scrollWidth>area.clientWidth+.5)high=mid;else low=mid;}
   copy.style.fontSize=Math.floor(low*10)/10+'px';
  }
@@ -119,7 +120,9 @@
    const remove=document.createElement('button');remove.type='button';remove.className='reference-trash';remove.dataset.referenceDelete=label.id;remove.setAttribute('aria-label','Elimina riferimento '+label.text);remove.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';remove.onclick=event=>{event.stopPropagation();removeReference(label.id);};element.append(remove);
    element.classList.toggle('is-selected',label.id===selectedReference);
   }
-  place(element,referenceBox(label));return element;
+  place(element,referenceBox(label));
+  if(!editing){const half=Math.min(.4,referenceBox(label).width/2)*100;const edge=`max(55px,${half}%)`;element.style.left=`clamp(${edge},${label.x*100}%,calc(100% - ${edge}))`;}
+  return element;
  }
  function previews(rooms,container){
   for(const button of container.querySelectorAll('[data-room-cover]')){

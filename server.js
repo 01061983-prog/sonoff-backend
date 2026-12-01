@@ -922,7 +922,7 @@ async function runCloudScene(context, run, scene, accessToken) {
       const data = workspaceData(snapshot);
       if (data.executions?.[scene.id]?.runId !== run.runId) return;
       const result = { ...run, status: failure ? "failed" : "succeeded", completed, finishedAt: Date.now(),
-        protectionMessage,message: failure ? failure.message : protectionMessage || confirmation };
+        protectionMessage,...(!failure&&homeAssistant?.provider.supports(accessToken)?{confirmationSource:"home_assistant"}:{}),message: failure ? failure.message : protectionMessage || confirmation };
       transaction.set(context.ref, { ...data, executions: { ...data.executions, [scene.id]: result } });
     });
   } catch { console.error("Impossibile registrare l’esito dello scenario", run.runId); }

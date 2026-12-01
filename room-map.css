@@ -82,3 +82,30 @@ body.room-map-active .room-map-stage.map-fill .room-map-image{object-fit:fill}
  body.room-map-active .room-toolbar h2{font-size:1rem;line-height:1.2;min-width:0;overflow-wrap:anywhere}
  body.room-map-active .room-toolbar button{min-height:36px;padding:6px 10px}
 }
+
+/* Keep identity and room navigation compact without hiding account controls. */
+body.room-map-active .topbar.customer-branded{padding-top:4px;padding-bottom:4px;row-gap:2px;min-height:56px!important;flex-shrink:0}
+body.room-map-active .customer-logo-frame{width:46px;height:46px;padding:4px;border-radius:12px}
+body.room-map-active .customer-identity{gap:8px}
+body.room-map-active .customer-copy strong{font-size:15px;line-height:1.15}
+body.room-map-active .customer-owner,body.room-map-active .customer-provider{display:none}
+body.room-map-active #accountToolbar{gap:6px;flex-wrap:nowrap;align-items:center}
+body.room-map-active #accountIdentity{font-size:11px;line-height:1.2;padding:4px 6px;border-radius:6px;min-width:0}
+body.room-map-active #accountToolbar button{font-size:11px;padding:5px 8px;min-height:30px;border-radius:9px;white-space:nowrap}
+body.room-map-active .room-toolbar button{font-size:12px;padding:5px 8px;min-height:32px}
+body.room-map-active .room-toolbar h2{font-size:15px;line-height:1.1}
+body.room-map-active .notification:empty{display:none}
+body.room-map-active .notification:not(:empty){position:fixed;z-index:18;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(600px,calc(100vw - 24px));font-size:12px;line-height:1.3;padding:8px 12px;margin:0;max-height:14dvh;overflow:auto;background:#fff;border:1px solid #e3e6eb;border-radius:10px;box-shadow:0 3px 16px #20242c20;pointer-events:none}
+body.room-map-active .notification.error{pointer-events:auto}
+/* An annotation may have been resized to a tiny height on a larger screen. */
+.room-map-stage:not(.map-edit-stage) .room-map-reference.reference-sized{min-width:100px;min-height:34px;border-radius:8px}
+.room-map-stage:not(.map-edit-stage) .room-reference-text{inset:4px;overflow:visible}
+.room-map-stage:not(.map-edit-stage) .room-reference-copy{font-size:clamp(12px,1.1vw,16px)!important;line-height:1.2}
+@media(max-width:600px){
+ body.room-map-active .topbar.customer-branded{column-gap:8px;grid-template-columns:40px minmax(0,1fr) 40px}
+ body.room-map-active .topbar .menu-button,body.room-map-active .topbar #providerQuickButton{width:40px;height:40px;min-height:40px}
+ body.room-map-active .topbar.customer-branded #accountToolbar{margin:0;justify-content:space-between}
+ body.room-map-active #accountIdentity{background:transparent;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ body.room-map-active .room-toolbar{gap:6px}
+ body.room-map-active .room-toolbar>[data-room-edit]{display:none}
+}

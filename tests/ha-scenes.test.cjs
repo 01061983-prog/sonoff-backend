@@ -19,7 +19,7 @@ function fixture({devices,failDevice}={}){
  const listing=source.slice(source.indexOf('async function listDevices('),source.indexOf('// Validate the shared grant'));
  const execution=source.slice(source.indexOf('async function runCloudScene('),source.indexOf('function programmingSceneSignature('));
  vm.runInContext("function physicalOutlets(id,outlets){return singleRelayDevices.has(id)?outlets.filter(outlet=>outlet===0):outlets;}\n"+listing+'\n'+execution,sandbox);
- return {calls,logs,run:scene=>sandbox.runCloudScene(context,run,{id:sceneId,...scene},'fixture-token')};
+ return {calls,logs,data:()=>data,run:scene=>sandbox.runCloudScene(context,run,{id:sceneId,...scene},'fixture-token')};
 }
 test('migrated MINIR4 toggle scenes use the physical relay even before any cloud catalogue is loaded',async()=>{
  for(const state of ['off','on']){
@@ -49,3 +49,10 @@ test('uncertain first pulse stops the combination and logs the exact failed acti
  assert.equal(result.status,'failed');assert.equal(result.completed,0);assert.equal(f.calls.length,1);
  assert.equal(f.logs.length,1);assert.equal(f.logs[0][1].deviceId,ids[0]);assert.equal(f.logs[0][1].code,'ha_uncertain');
 });
+
+ test('only successfully completed HA scenes publish a native confirmation receipt',async()=>{
+  const devices=[{deviceid:'light',online:true,params:{switch:'off'}}];
+  const scene={actions:[{deviceId:'light',kind:'single',state:'on'}]};
+  const ok=fixture({devices});await ok.run(scene);assert.equal(ok.data().executions['fixture-scene'].confirmationSource,'home_assistant');
+  const failed=fixture({devices,failDevice:'light'});await failed.run(scene);assert.equal(failed.data().executions['fixture-scene'].confirmationSource,undefined);
+ });
