@@ -8,6 +8,8 @@ const fetch = (...args) => import("node-fetch").then(m => m.default(...args));
 
 const app = express();
 const firebaseQuota=require('./firebase-quota.cjs'),requestReads=require('./request-reads.cjs');
+const firestoreUsage=require('./firestore-usage.cjs')();
+app.use(firestoreUsage.middleware);
 app.use(requestReads.middleware);
 const APPID = process.env.EWELINK_APP_ID;
 const APPSECRET = process.env.EWELINK_APP_SECRET;
@@ -219,6 +221,22 @@ if(APP_AUTH_ENABLED){
   appAccounts.install(app,route);
 }else app.get('/api/app/config',(_req,res)=>res.json({ok:true,enabled:false}));
 
+// Official project usage is shared with widgets; the diagnostic counters stay in memory.
+const projectFirebaseUsage=require('./widgets/usage-cache.cjs')({fetchUsage:require('./widgets/monitoring.cjs')({
+  projectId:process.env.FIREBASE_PROJECT_ID||'ewelink-oratorio',
+  accessToken:async()=>{
+    const apps=require('firebase-admin/app');
+    if(!apps.getApps().some(a=>a.name==='san-luigi-scenes'))getSceneDatabase();
+    return (await apps.getApps().find(a=>a.name==='san-luigi-scenes').options.credential.getAccessToken()).access_token;
+  }
+})});
+app.get('/api/app/firebase-usage',route(async(req,res)=>{
+  if(!appAccounts)throw cloudError(403,'app_forbidden','Accesso riservato al superamministratore.');
+  await appAccounts.bridgeAdmin(req);
+  const project=await projectFirebaseUsage.read();
+  res.json({ok:true,project,pace:firestoreUsage.snapshot()});
+}));
+
 // Shared across webapp, widgets and scheduled jobs. Commands are never replayed.
 const providerRequests=require('./provider-requests.cjs')({onLimit:(endpoint,providerError)=>console.warn('eWeLink request cooldown',{endpoint,providerError:providerError??'unknown'})});
 async function api(path, token, body, authorization, requestOptions = {}) {
@@ -274,7 +292,7 @@ app.use("/app", express.static(path.join(__dirname, "public"), { index: "index.h
 // Compatibilità con i file caricati accanto a server.js su GitHub.
 // Sono esposti soltanto gli asset elencati, mai il codice del backend.
 const WEBAPP_ASSETS = [
-  "index.html", "sonoff.html.html", "ha-settings.js", "ha-settings.css", "command-feedback.js", "request-backoff.js", "app.css", "text-size.js", "scene-pages.js", "room-map.js", "room-map.css", "room-buttons.js", "room-buttons.css", "account-auth.js", "account-auth.css", "menu-bar.js", "menu-bar.css", "push-settings.js", "climate.js", "climate.css", "manifest.webmanifest", "sw.js",
+  "index.html", "sonoff.html.html", "ha-settings.js", "ha-settings.css", "command-feedback.js", "request-backoff.js", "app.css", "text-size.js", "scene-pages.js", "room-map.js", "room-map.css", "room-buttons.js", "room-buttons.css", "firebase-usage.js", "firebase-usage.css", "account-auth.js", "account-auth.css", "menu-bar.js", "menu-bar.css", "push-settings.js", "climate.js", "climate.css", "manifest.webmanifest", "sw.js",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png",
   "icons/icon-maskable.png", "icons/apple-touch-icon.png"
 ];
@@ -576,7 +594,7 @@ function getSceneDatabase() {
     : { credential: applicationDefault() };
   if (process.env.FIREBASE_PROJECT_ID) options.projectId = process.env.FIREBASE_PROJECT_ID;
   const firebaseApp = getApps().find(app => app.name === "san-luigi-scenes") || initializeApp(options, "san-luigi-scenes");
-  sceneDatabase = getFirestore(firebaseApp);
+  sceneDatabase = firestoreUsage.attach(getFirestore(firebaseApp), require("firebase-admin/firestore"));
   return sceneDatabase;
 }
 function cloudError(status, code, message) {
@@ -1043,7 +1061,7 @@ daikinModule.install(app);
 
 if (process.env.PACE_WIDGETS_ENABLED === "true") {
   if (!appAccounts || !programming) throw new Error("PACE Widgets richiede l’accesso account e la programmazione server attivi.");
-  require("./widgets")({app,db:getSceneDatabase,accounts:appAccounts,
+  require("./widgets")({app,db:getSceneDatabase,accounts:appAccounts,usage:projectFirebaseUsage,
     firebaseAuth:()=>require('firebase-admin/auth').getAuth(require('firebase-admin/app').getApps().find(a=>a.name==='san-luigi-scenes')),
     programming,api,listDevices,assertNoSceneRunning,assertLinkedDeviceChannels,protectManualCommands,physicalOutlets,
     appid:APPID,region:new URL(API_BASE).hostname.split('-')[0],projectId:process.env.FIREBASE_PROJECT_ID||'ewelink-oratorio',localProvider:()=>homeAssistant?.provider,

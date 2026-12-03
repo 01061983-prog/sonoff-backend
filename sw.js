@@ -1,8 +1,8 @@
 // Solo interfaccia statica. Le API, il login e i comandi non entrano nella cache.
 const CACHE_PREFIX = "san-luigi-plancia-";
-const CACHE_NAME = CACHE_PREFIX + "2026-12-01-room-compact-v107";
+const CACHE_NAME = CACHE_PREFIX + "2026-12-03-firebase-counters-v108";
 const ROOT = new URL("./", self.location.href);
-const ASSETS = ["index.html", "ha-settings.js", "request-backoff.js", "app.css", "text-size.js", "scene-pages.js", "room-map.js", "room-map.css", "room-buttons.js", "room-buttons.css", "account-auth.js", "account-auth.css", "menu-bar.js", "menu-bar.css", "push-settings.js", "climate.js", "climate.css", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable.png", "icons/apple-touch-icon.png"].map(path => new URL(path, ROOT).href);
+const ASSETS = ["index.html", "ha-settings.js", "request-backoff.js", "app.css", "text-size.js", "scene-pages.js", "room-map.js", "room-map.css", "room-buttons.js", "room-buttons.css", "firebase-usage.js", "firebase-usage.css", "account-auth.js", "account-auth.css", "menu-bar.js", "menu-bar.css", "push-settings.js", "climate.js", "climate.css", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable.png", "icons/apple-touch-icon.png"].map(path => new URL(path, ROOT).href);
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));
