@@ -36,11 +36,20 @@ module.exports=function installWidgets({app,db,accounts,usage,firebaseAuth,progr
    await assertNoSceneRunning(req);
    const outlets=device.outlets?.length?physicalOutlets(device.id,device.outlets):null;
    await assertLinkedDeviceChannels(token,device.id,outlets);
+   const pulse=state==='pulse';
+   if(pulse){
+    if(!localProvider()?.supports(token)||device.kind!=='nativePulse')throw failure(409,'pulse_unavailable');
+    state='on';
+   }
    const action={deviceId:device.id,kind:outlets?'multi':'single',state,...(outlets?{outlets}:{})};
    const guard=await protectManualCommands(token,[action]);
    if(!guard.actions.length)return {protected:true,message:guard.message||'Dispositivo richiesto da una programmazione attiva.'};
    const safe=guard.actions[0],params=safe.kind==='multi'?{switches:safe.outlets.map(outlet=>({outlet,switch:state}))}:{switch:state};
-   await api('/v2/device/thing/status',token,{type:1,id:device.id,params});
+   const response=await api('/v2/device/thing/status',token,{type:1,id:device.id,params,...(localProvider()?.supports(token)?{widgetMode:pulse?'pulse':'switch'}:{})});
+   if(pulse){
+    if(response?.data?.status!=='pulse_accepted')throw failure(504,'pulse_uncertain');
+    return {message:'Impulso accettato'};
+   }
    // A fresh provider read may confirm the state; do not optimistically mutate the cache.
    await snapshots.refresh(workspace).catch(()=>{});
    return {protected:!!guard.protected?.length,message:guard.message||''};

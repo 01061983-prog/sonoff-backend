@@ -22,6 +22,7 @@ module.exports=function createProvider({load,authorize,bridge,secret}){
     if(body.type!==1||typeof body.id!=='string'||!body.params||typeof body.params!=='object')throw fail(400,'ha_command');
     const keys=Object.keys(body.params),d=c.devices.find(d=>d.deviceId===body.id&&!c.removedDeviceIds?.includes(d.deviceId));let commands;
     if(!d)throw fail(400,'ha_command');
+    if(body.widgetMode && (body.widgetMode==='pulse')!==(d.controlMode==='pulse'))throw fail(409,'ha_control_changed');
     if(keys.length===1&&keys[0]==='switch'&&channels(d).length===1)commands=[{outlet:0,switch:body.params.switch}];
     else if(keys.length===1&&keys[0]==='switches'&&Array.isArray(body.params.switches)){
      const requested=body.params.switches;

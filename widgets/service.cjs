@@ -34,11 +34,11 @@ function createWidgetService({authenticate,directory,snapshots,commands,receipts
      online:typeof d.online==='boolean'?d.online:null,state:['on','off','mixed'].includes(d.state)?d.state:'unknown'}))};
   },
   async command(credential,input){
-   if(!input||!['on','off'].includes(input.state)||! /^[a-zA-Z0-9_-]{8,100}$/.test(input.requestId||'')||typeof input.deviceId!=='string')throw error(400,'invalid_command');
+   if(!input||!['on','off','pulse'].includes(input.state)||! /^[a-zA-Z0-9_-]{8,100}$/.test(input.requestId||'')||typeof input.deviceId!=='string')throw error(400,'invalid_command');
    const {actor:a,target}=await access(credential,input.workspaceId);
    const snapshot=await snapshots.read(target),device=snapshot.devices.find(d=>d.id===input.deviceId);
    if(!device)throw error(403,'device_forbidden');
-   if(device.kind!=='switch')throw error(409,'open_pace_for_this_device');
+   if(input.state==='pulse'?device.kind!=='nativePulse'||device.state!=='off':device.kind!=='switch')throw error(409,'open_pace_for_this_device');
    if(device.online!==true)throw error(409,'device_offline');
    const key=createHash('sha256').update(a.id+':'+input.requestId).digest('hex');
    const fingerprint=createHash('sha256').update(JSON.stringify([target.id,device.id,input.state])).digest('hex');

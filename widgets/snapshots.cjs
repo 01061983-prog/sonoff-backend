@@ -7,7 +7,7 @@ function normalize(d){
  const state=values.every(v=>v==='on')?'on':values.every(v=>v==='off')?'off':values.every(v=>v==='on'||v==='off')?'mixed':'unknown';
  const pulse=d.deviceid==='1000ac81a0'||p.pulse==='on'||Array.isArray(p.pulseConfig)&&p.pulseConfig.some(c=>c.pulse==='on');
  return {id:d.deviceid,name:d.name||d.deviceid,online:typeof d.online==='boolean'?d.online:null,state,
-  kind:pulse?'pulse':values.length&&values.every(v=>v==='on'||v==='off')?'switch':'unsupported',outlets:outlets.map(c=>c.outlet),homeId:d.familyId};
+  kind:d.provider==='home_assistant'&&d.controlMode==='pulse'?'nativePulse':pulse?'pulse':values.length&&values.every(v=>v==='on'||v==='off')?'switch':'unsupported',outlets:outlets.map(c=>c.outlet),homeId:d.familyId};
 }
 module.exports=function createSnapshots({access,listDevices,localProvider=()=>null,appid,region='eu',onChanged=async()=>{},fetch=globalThis.fetch,WebSocket=globalThis.WebSocket,now=Date.now}){
  const owners=new Map(),intervals=new Set();

@@ -28,3 +28,13 @@ test('Monitoring failure is cached and can recover after TTL',async()=>{const cr
 test('a board with more than 20 switches receives changes beyond the visible favorites',async()=>{const devices=Array.from({length:31},(_,i)=>({id:'alice-extra-'+i,kind:'switch',online:true,state:'off'}));const {service,notifications}=fixture(devices);const subscription={workspaceId:'alice',deviceIds:devices.map(d=>d.id),installationId:'installation-001',transport:'fcm',token:'test-token-123456789'};await service.subscribe('alice',subscription);await service.changed('alice','alice-extra-30',2);assert.equal(notifications.length,1);await assert.rejects(service.subscribe('alice',{...subscription,deviceIds:[...subscription.deviceIds,'bob-forged']}),{code:'device_forbidden'});await assert.rejects(service.subscribe('alice',{...subscription,deviceIds:Array.from({length:501},(_,i)=>'x'+i)}),{code:'invalid_subscription'});});
 
 test('a failed Android delivery does not block Apple widgets on the same board',async()=>{const delivered=[];const {service,subs}=fixture([], {invalidate:async sub=>{if(sub.transport==='fcm')throw Object.assign(new Error('expired'),{invalidSubscription:true});delivered.push(sub.transport);}});const input={workspaceId:'alice',deviceIds:['alice-light'],installationId:'installation-001',token:'test-token-123456789'};await service.subscribe('alice',{...input,transport:'fcm'});await service.subscribe('alice',{...input,transport:'apns'});const result=await service.changed('alice','alice-light',2);assert.deepEqual(delivered,['apns']);assert.equal(subs.length,1);assert.equal(result.subscribers,1);});
+test('only an available native relay at rest accepts explicit pulses once',async()=>{
+ const gate={kind:'nativePulse',online:true,state:'off',id:'native'};
+ const {service,sent}=fixture([gate]);
+ const cmd={workspaceId:'alice',deviceId:gate.id,state:'pulse',requestId:'pulse-001'};
+ for(const change of [{state:'on'},{state:'off'},{deviceId:'alice-gate'},{deviceId:'alice-light'},{workspaceId:'bob'}])await assert.rejects(service.command('alice',{...cmd,...change}));
+ gate.online=false;await assert.rejects(service.command('alice',cmd));
+ gate.online=true;gate.state='on';await assert.rejects(service.command('alice',cmd));
+ gate.state='off';await Promise.all([service.command('alice',cmd),service.command('alice',cmd)]);
+ assert.deepEqual(sent.map(x=>x.state),['pulse']);
+});
