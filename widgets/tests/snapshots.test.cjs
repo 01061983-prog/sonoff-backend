@@ -24,3 +24,8 @@ test('HA state changes update widget snapshots automatically; identical events a
  const snapshots=create({localProvider:()=>local,access:async()=>({accessToken:'local'}),listDevices:async()=>{throw Error('cloud read forbidden');},appid:'fake',onChanged:async(...args)=>events.push(args)}),workspace={id:'fixture',providerOwner:'owner'};
  try{await snapshots.watch(workspace);const version=(await snapshots.read(workspace)).version;notify();await new Promise(r=>setTimeout(r,650));assert.equal(events.length,0);assert.equal((await snapshots.read(workspace)).version,version);raw.params.switch='on';notify();await new Promise(r=>setTimeout(r,650));assert.equal(events.length,1);assert.equal((await snapshots.read(workspace)).devices[0].state,'on');await snapshots.refresh(workspace);await new Promise(r=>setTimeout(r,650));assert.equal(events.length,1);raw.online=false;notify();await new Promise(r=>setTimeout(r,650));assert.equal(events.length,2);assert.equal((await snapshots.read(workspace)).devices[0].online,false);}finally{snapshots.stop();}
 });
+test('only the local bridge grants native pulse capability',()=>{
+ const d={deviceid:'basculante',params:{switches:[{outlet:0,switch:'off'}]},controlMode:'pulse',provider:'home_assistant'};
+ assert.equal(create.normalize(d).kind,'nativePulse');
+ assert.notEqual(create.normalize({...d,provider:'cloud'}).kind,'nativePulse');
+});
