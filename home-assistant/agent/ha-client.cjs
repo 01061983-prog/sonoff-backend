@@ -4,7 +4,7 @@ const {fail,safeState}=require('../protocol.cjs');
 module.exports=function createHAClient({restURL,websocketURL,token,entities,WebSocket=globalThis.WebSocket,fetch=globalThis.fetch,now=Date.now}){
  const events=new EventEmitter(),allowed=new Set(entities),states=new Map(),pending=new Map();let socket=null,ready=false,stopped=true,retry=null,heartbeat=null,failures=0,serial=0;
  function apply(value){if(!allowed.has(value?.entity_id))return;const s=safeState(value),old=states.get(s.entity_id);if(old?.last_updated&&s.last_updated&&Date.parse(s.last_updated)<Date.parse(old.last_updated))return;states.set(s.entity_id,s);events.emit('state',s);}
- function disconnect(ws){if(socket!==ws)return;socket=null;ready=false;states.clear();if(heartbeat)clearInterval(heartbeat);heartbeat=null;for(const p of pending.values()){clearTimeout(p.timer);p.reject(fail(503,'ha_connection'));}pending.clear();events.emit('availability',false);if(!stopped&&!retry){retry=setTimeout(()=>{retry=null;connect();},Math.min(60000,1000*2**Math.min(failures++,6))+Math.floor(Math.random()*500));retry.unref?.();}}
+ function disconnect(ws){if(socket!==ws)return;socket=null;ready=false;states.clear();if(heartbeat)clearInterval(heartbeat);heartbeat=null;for(const p of pending.values()){clearTimeout(p.timer);p.reject(fail(503,'ha_connection'));}pending.clear();events.emit('availability',false);if(!stopped&&!retry){retry=setTimeout(()=>{retry=null;connect();},Math.min(60000,1000*2**Math.min(failures++,6))+Math.floor(Math.random()*500));}}
  function request(type,data={}){if(!socket||socket.readyState!==1)return Promise.reject(fail(503,'ha_connection'));const id=++serial;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(id);reject(fail(504,'ha_timeout'));},6000);timer.unref?.();pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,type,...data}));});}
  function connect(){if(stopped||socket)return;const ws=new WebSocket(websocketURL);socket=ws;let authenticated=false;
   const authTimeout=setTimeout(()=>ws.close(),10000);authTimeout.unref?.();
@@ -15,7 +15,7 @@ module.exports=function createHAClient({restURL,websocketURL,token,entities,WebS
    if(m.type==='auth_ok'){
     if(authenticated)throw Error('duplicate auth');authenticated=true;clearTimeout(authTimeout);
     await request('subscribe_events',{event_type:'state_changed'});
-    const rows=await request('get_states');if(socket!==ws||!Array.isArray(rows))return;
+    const rows=await request('get_states');if(socket!==ws)return;if(!Array.isArray(rows))throw fail(502,'ha_state');
     for(const entity_id of allowed)if(!states.has(entity_id))states.set(entity_id,{entity_id,state:'unknown',last_updated:null});for(const s of rows)apply(s);
     ready=true;failures=0;events.emit('availability',true);
     heartbeat=setInterval(()=>void request('ping').catch(()=>ws.close()),25000);heartbeat.unref?.();return;
@@ -30,7 +30,13 @@ module.exports=function createHAClient({restURL,websocketURL,token,entities,WebS
   events,
   start(){stopped=false;connect();},
   snapshot(){return {ready,states:[...allowed].map(entity_id=>states.get(entity_id)||{entity_id,state:'unknown',last_updated:null})};},
-  async select(next){if(!Array.isArray(next)||next.some(e=>!require('../protocol.cjs').entity(e)))throw fail(400,'ha_entity');allowed.clear();for(const e of next)allowed.add(e);const rows=await request('get_states');for(const row of rows)apply(row);},
+  async select(next){if(!Array.isArray(next)||next.some(e=>!require('../protocol.cjs').entity(e)))throw fail(400,'ha_entity');
+   const ws=socket,rows=await request('get_states');
+   if(socket!==ws||!ready||!Array.isArray(rows))throw fail(503,'ha_connection');
+   allowed.clear();for(const e of next)allowed.add(e);
+   for(const id of states.keys())if(!allowed.has(id))states.delete(id);
+   for(const row of rows)apply(row);
+  },
   async discover(){
    if(!ready)throw fail(503,'ha_offline');
    const [rows,registry,devices]=await Promise.all([request('get_states'),request('config/entity_registry/list'),request('config/device_registry/list')]);

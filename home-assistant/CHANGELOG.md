@@ -1,3 +1,9 @@
+# 0.1.5
+
+- Il ponte attende gli stati iniziali di Home Assistant prima di collegarsi a PACE e riprova dopo un errore di rete o di sincronizzazione.
+- Se una nuova entità non è ancora riconosciuta dal catalogo locale, rimane indisponibile e viene ricontrollata dopo un minuto. Gli altri dispositivi restano utilizzabili.
+- Il registro indica il numero di entità disponibili e la conferma di connessione del server. La riconnessione non ripete comandi.
+
 # 0.1.4
 
 - Attesa limitata della conferma di ritorno a riposo dei relè a impulso, anche dopo il rilascio di sicurezza.
